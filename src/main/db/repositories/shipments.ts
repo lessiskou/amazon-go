@@ -71,8 +71,8 @@ function validateInput(input: ShipmentInput): void {
   }
   const seenSkuIds = new Set<number>();
   for (const item of input.items) {
-    if (item.qty <= 0) {
-      throw new Error(`发货数量必须大于 0：SKU ${item.skuId}`);
+    if (!Number.isInteger(item.qty) || item.qty <= 0) {
+      throw new Error(`发货数量必须为大于 0 的整数：SKU ${item.skuId}`);
     }
     if (seenSkuIds.has(item.skuId)) {
       throw new Error(`发货单内 SKU 重复：${item.skuId}`);

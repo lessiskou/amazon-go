@@ -41,4 +41,16 @@ describe('shipment repository', () => {
     expect(() => repo.importMany([{ shipmentNo: 'SHP-R', shipDate: '2026-12-01', note: '', items: [{ skuId: a.id, qty: 1 }] }])).toThrow();
     db.close();
   });
+
+  it('rejects non-integer quantities', () => {
+    const db = openDatabase(':memory:');
+    runMigrations(db);
+    const skus = createSkuRepository(db);
+    const a = skus.create({ code: 'A', name: '', status: 'active', note: '' });
+    const repo = createShipmentRepository(db);
+    expect(() => repo.create({ shipmentNo: 'SHP-F', shipDate: '2026-11-20', note: '', items: [{ skuId: a.id, qty: 2.5 }] })).toThrow();
+    expect(() => repo.importMany([{ shipmentNo: 'SHP-F2', shipDate: '2026-11-20', note: '', items: [{ skuId: a.id, qty: 2.5 }] }])).toThrow();
+    expect(repo.list()).toHaveLength(0);
+    db.close();
+  });
 });
