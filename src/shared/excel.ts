@@ -109,6 +109,8 @@ function skuLookup(skus: Sku[]): Map<string, Sku> {
  * Validate data-import rows (one object per Excel row keyed by 数据日期).
  * Row numbers include the header row, so data starts at Excel row 2.
  * Each row reports at most one error; only fully valid rows land in `rows`.
+ * Fully blank rows (all mapped cells empty) are ignored — they still consume
+ * their Excel row number but produce neither error nor row.
  */
 export function validateDataRows(
   rawRows: Record<string, unknown>[],
@@ -123,6 +125,9 @@ export function validateDataRows(
 
   rawRows.forEach((raw, index) => {
     const row = index + 2;
+
+    // A partially filled row is NOT blank and goes through the normal rules.
+    if (DATA_HEADERS.every((header) => isBlank(raw[header]))) return;
 
     const date = cellText(raw[DATA_HEADERS[0]]);
     if (!date) {
@@ -213,6 +218,8 @@ interface StagedShipmentRow {
  * replaces their lines). `today` is reserved for signature symmetry with
  * validateDataRows — planned ship dates may legitimately be in the future,
  * so ship dates get no not-in-the-future rule.
+ * Fully blank rows (all mapped cells empty) are ignored — they still consume
+ * their Excel row number but produce neither error nor group.
  */
 export function validateShipmentRows(
   rawRows: Record<string, unknown>[],
@@ -228,6 +235,9 @@ export function validateShipmentRows(
 
   rawRows.forEach((raw, index) => {
     const row = index + 2;
+
+    // A partially filled row is NOT blank and goes through the normal rules.
+    if (SHIPMENT_HEADERS.every((header) => isBlank(raw[header]))) return;
 
     const shipmentNo = cellText(raw[SHIPMENT_HEADERS[0]]);
     if (!shipmentNo) {
