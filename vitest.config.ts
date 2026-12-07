@@ -8,5 +8,6 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     restoreMocks: true,
+    setupFiles: ['tests/renderer/setup.ts'],
   },
 });
