@@ -140,6 +140,28 @@ describe('createAppApi domain handlers', () => {
     await expect(api.snapshots.saveBatch(rows)).resolves.toEqual({ saved: 3 });
     expect(upsertMany).toHaveBeenCalledWith(rows);
   });
+
+  it('saveBatch rejects garbage rows with a Chinese error and writes nothing', async () => {
+    const upsertMany = vi.fn(() => 1);
+    const api = makeApi({ snapshots: { listForDate: () => [], latestForAll: () => [], listAll: () => [], listBySku: () => [], upsertMany } });
+
+    // (a) garbage snapshotDate
+    await expect(
+      api.snapshots.saveBatch([{ skuId: 1, snapshotDate: '2026-13-99', sales7d: 1, sales30d: null, sales90d: null, fbaStock: 2 }]),
+    ).rejects.toThrow('快照数据无效：第 1 行 snapshotDate');
+    // (b) string sales value
+    await expect(
+      api.snapshots.saveBatch([{ skuId: 1, snapshotDate: '2026-12-01', sales7d: '70', sales30d: null, sales90d: null, fbaStock: 2 }]),
+    ).rejects.toThrow('快照数据无效：第 1 行 sales7d');
+    // A bad second row rejects the whole batch and no write may have happened.
+    await expect(
+      api.snapshots.saveBatch([
+        { skuId: 1, snapshotDate: '2026-12-01', sales7d: 1, sales30d: null, sales90d: null, fbaStock: 2 },
+        { skuId: 1, snapshotDate: 'bad', sales7d: 1, sales30d: null, sales90d: null, fbaStock: 2 },
+      ]),
+    ).rejects.toThrow('快照数据无效：第 2 行 snapshotDate');
+    expect(upsertMany).not.toHaveBeenCalled();
+  });
 });
 
 describe('registerIpc', () => {

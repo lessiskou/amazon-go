@@ -1,12 +1,12 @@
 import { buildSkuMetrics } from '../../shared/calc';
 import type { RankingSource } from '../../shared/calc';
 import { buildDashboardData } from '../../shared/dashboard';
-import { daysBetween, todayISO } from '../../shared/dates';
+import { daysBetween, isValidISODate, todayISO } from '../../shared/dates';
 import { IPC, IPC_CHANNELS } from '../../shared/ipc';
 import type { AppApi, AppInfo, EntryRow, SkuDetail, SkuListRow } from '../../shared/ipc';
 import { buildSalesRanking, buildSlowRanking } from '../../shared/rankings';
 import type { RankingOptions } from '../../shared/rankings';
-import type { SnapshotWithSku } from '../../shared/types';
+import type { SnapshotInput, SnapshotWithSku } from '../../shared/types';
 import type { BackupService } from '../services/backup';
 import type { ExcelService } from '../services/excel';
 import type { UpdateService } from '../services/updates';
@@ -49,6 +49,61 @@ export interface IpcRegistrar {
 
 /** An invoke handler extracted from the API; the event argument is stripped away. */
 type IpcHandler = (...args: any[]) => unknown;
+
+function requireNonNegativeInteger(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
+    throw new Error(`快照数据无效：${label}`);
+  }
+  return value;
+}
+
+function requirePositiveInteger(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+    throw new Error(`快照数据无效：${label}`);
+  }
+  return value;
+}
+
+function requireNonNegativeIntegerOrNull(value: unknown, label: string): number | null {
+  if (value !== null && (typeof value !== 'number' || !Number.isInteger(value) || value < 0)) {
+    throw new Error(`快照数据无效：${label}`);
+  }
+  return value as number | null;
+}
+
+/**
+ * Renderer rows are untrusted and the schema cannot reject bad dates or
+ * TEXT-in-INTEGER-column values, so the IPC boundary validates the whole batch
+ * before the repository is called: one bad row must never be written (the
+ * latest snapshot then feeds `daysBetween` and would break every data view).
+ * Strict `Number.isInteger` keeps strings, floats and NaN out.
+ */
+export function validateSnapshotRows(rows: unknown): SnapshotInput[] {
+  if (!Array.isArray(rows)) {
+    throw new Error('快照数据无效：必须是数组');
+  }
+  const validated: SnapshotInput[] = [];
+  for (const [index, row] of rows.entries()) {
+    const position = `第 ${index + 1} 行`;
+    if (typeof row !== 'object' || row === null || Array.isArray(row)) {
+      throw new Error(`快照数据无效：${position} 不是对象`);
+    }
+    const record = row as Record<string, unknown>;
+    const snapshotDate = record.snapshotDate;
+    if (typeof snapshotDate !== 'string' || !isValidISODate(snapshotDate)) {
+      throw new Error(`快照数据无效：${position} snapshotDate`);
+    }
+    validated.push({
+      skuId: requirePositiveInteger(record.skuId, `${position} skuId`),
+      snapshotDate,
+      sales7d: requireNonNegativeInteger(record.sales7d, `${position} sales7d`),
+      sales30d: requireNonNegativeIntegerOrNull(record.sales30d, `${position} sales30d`),
+      sales90d: requireNonNegativeIntegerOrNull(record.sales90d, `${position} sales90d`),
+      fbaStock: requireNonNegativeInteger(record.fbaStock, `${position} fbaStock`),
+    });
+  }
+  return validated;
+}
 
 /**
  * Build the domain API behind the IPC contract. Repositories and services are
@@ -131,7 +186,10 @@ export function createAppApi(deps: AppApiDeps): AppApi {
     },
     snapshots: {
       entryRows: async (date) => buildEntryRows(date),
-      saveBatch: async (rows) => ({ saved: repos.snapshots.upsertMany(rows) }),
+      saveBatch: async (rows) => {
+        const validated = validateSnapshotRows(rows);
+        return { saved: repos.snapshots.upsertMany(validated) };
+      },
       listBySku: async (skuId) => repos.snapshots.listBySku(skuId),
     },
     shipments: {
