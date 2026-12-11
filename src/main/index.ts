@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { createAppInfo } from './config';
+import { UPDATES_STATE_CHANGED_CHANNEL } from '../shared/ipc';
+import type { UpdateState } from '../shared/ipc';
 import { openDatabase, runMigrations } from './db/connection';
 import { createSettingsRepository } from './db/repositories/settings';
 import { createShipmentRepository } from './db/repositories/shipments';
@@ -19,7 +21,7 @@ import { createUpdateService } from './services/updates';
 // %APPDATA%\AmazonInventoryManager.
 app.setName('AmazonInventoryManager');
 
-function createWindow(): void {
+function createWindow(): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -48,6 +50,7 @@ function createWindow(): void {
   } else {
     void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
   }
+  return mainWindow;
 }
 
 app.whenReady().then(() => {
@@ -106,7 +109,26 @@ app.whenReady().then(() => {
   const api = createAppApi({ repos, services, appInfo });
   registerIpc(ipcMain, api);
 
-  createWindow();
+  const mainWindow = createWindow();
+
+  // Startup housekeeping runs after window creation and never blocks it.
+  // `autoBackup` respects the once-per-day rule and rotation internally.
+  void services.backup.autoBackup().catch((error: unknown) => {
+    console.error('启动自动备份失败', error);
+  });
+
+  // `check('auto')` gates itself on the autoCheckUpdates setting and the
+  // configured interval, returning { status: 'skipped' } when suppressed —
+  // only a real result is pushed to the renderer.
+  void services.updates
+    .check('auto')
+    .then((state: UpdateState) => {
+      if (state.status === 'skipped') return;
+      mainWindow.webContents.send(UPDATES_STATE_CHANGED_CHANNEL, state);
+    })
+    .catch((error: unknown) => {
+      console.error('启动自动检查更新失败', error);
+    });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
