@@ -423,14 +423,19 @@ export default function ShipmentsPage() {
                         撤销到仓
                       </button>
                     )}
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() => setDialog({ mode: 'edit', shipment })}
-                      className={ROW_BUTTON}
-                    >
-                      编辑
-                    </button>
+                    {/* Editing is gated to in-transit shipments; a received
+                        record is reopened deliberately via 撤销到仓 first
+                        (spec 8.3: received shipments are immutable). */}
+                    {shipment.status === 'in_transit' && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => setDialog({ mode: 'edit', shipment })}
+                        className={ROW_BUTTON}
+                      >
+                        编辑
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={loading || acting}

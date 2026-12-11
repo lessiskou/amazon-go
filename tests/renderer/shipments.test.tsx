@@ -1,6 +1,6 @@
 // tests/renderer/shipments.test.tsx
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ShipmentsPage from '../../src/renderer/src/pages/ShipmentsPage';
@@ -200,4 +200,47 @@ it('edits a shipment with prefilled fields and saves via update', async () => {
   expect(window.api.shipments.update).toHaveBeenCalledWith(5, {
     shipmentNo: 'S5', shipDate: '2026-12-02', note: '海运加急', items: [{ skuId: 1, qty: 10 }, { skuId: 2, qty: 20 }],
   });
+});
+
+it('offers editing only on in-transit rows, not on received ones', async () => {
+  const received = {
+    id: 2,
+    shipmentNo: 'S2',
+    shipDate: '2026-12-01',
+    status: 'received',
+    receivedDate: '2026-12-05',
+    note: '',
+    items: [{ id: 1, skuId: 1, qty: 5 }],
+  };
+  const inTransit = {
+    id: 3,
+    shipmentNo: 'S3',
+    shipDate: '2026-12-02',
+    status: 'in_transit',
+    note: '',
+    items: [{ id: 1, skuId: 1, qty: 5 }],
+  };
+  window.api = {
+    shipments: {
+      list: vi.fn().mockResolvedValue([received, inTransit]),
+      create: vi.fn(),
+      update: vi.fn(),
+      setStatus: vi.fn(),
+      delete: vi.fn(),
+    },
+    skus: { list: vi.fn().mockResolvedValue([]) },
+    excel: { previewShipmentImport: vi.fn(), commitShipmentImport: vi.fn() },
+  } as any;
+  render(<ShipmentsPage />);
+  await screen.findByText('S2');
+  // Received rows keep 撤销到仓 + 删除; editing must go through 撤销到仓 first.
+  const receivedRow = screen.getByText('S2').closest('tr') as HTMLTableRowElement;
+  expect(within(receivedRow).getByText('撤销到仓')).toBeTruthy();
+  expect(within(receivedRow).getByText('删除')).toBeTruthy();
+  expect(within(receivedRow).queryByText('编辑')).toBeNull();
+  // In-transit rows keep the full action set.
+  const transitRow = screen.getByText('S3').closest('tr') as HTMLTableRowElement;
+  expect(within(transitRow).getByText('标记已到仓')).toBeTruthy();
+  expect(within(transitRow).getByText('编辑')).toBeTruthy();
+  expect(within(transitRow).getByText('删除')).toBeTruthy();
 });
