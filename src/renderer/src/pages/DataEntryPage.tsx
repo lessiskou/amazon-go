@@ -170,7 +170,9 @@ export default function DataEntryPage({ initialDate }: { initialDate?: string })
   }
 
   async function handleSave(): Promise<void> {
-    if (saving) return;
+    // While a reload is in flight the grid shows the previous baseline, so
+    // saving would stamp those drafts under the new date.
+    if (saving || loading) return;
     const errors: string[] = [];
     const batch: SnapshotInput[] = [];
     visibleRows.forEach((row, index) => {
@@ -352,13 +354,26 @@ export default function DataEntryPage({ initialDate }: { initialDate?: string })
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || loading}
             className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             保存全部
           </button>
         </div>
       </div>
+
+      {error !== null && data !== null && (
+        <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
+          <p>刷新失败：{error}</p>
+          <button
+            type="button"
+            onClick={refresh}
+            className="shrink-0 rounded-md border border-red-300 bg-white px-3 py-1 text-sm text-red-700 hover:bg-red-50"
+          >
+            重试
+          </button>
+        </div>
+      )}
 
       {notice !== null && (
         <div
