@@ -76,6 +76,18 @@ function SkuNameCell({ id, name }: { id: number; name: string }) {
   );
 }
 
+/** 数据日期 + 距今天数合并单元格；无数据龄（从未录入）时显示占位符。 */
+function DataDateCell({ snapshotDate, ageDays }: { snapshotDate: string; ageDays: number | null }) {
+  return (
+    <td className="py-2 pr-3 text-slate-500">
+      <div className="tabular-nums">{snapshotDate}</div>
+      <div className="text-xs text-slate-400 tabular-nums">
+        {ageDays === null ? '—' : `${ageDays} 天前`}
+      </div>
+    </td>
+  );
+}
+
 /** 销量排行表：主榜与数据待更新共用同一列结构。 */
 function SalesTable({ rows, days }: { rows: SalesRankingRow[]; days: SalesWindow }) {
   return (
@@ -103,10 +115,7 @@ function SalesTable({ rows, days }: { rows: SalesRankingRow[]; days: SalesWindow
             <td className="py-2 pr-3 text-right tabular-nums">{formatDays(row.daily)}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{formatNumber(row.fbaStock)}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{formatDays(row.coverInbound)}</td>
-            <td className="py-2 pr-3 text-slate-500">
-              <div className="tabular-nums">{row.snapshot.snapshotDate}</div>
-              <div className="text-xs text-slate-400 tabular-nums">{row.dataAgeDays} 天前</div>
-            </td>
+            <DataDateCell snapshotDate={row.snapshot.snapshotDate} ageDays={row.dataAgeDays} />
             <td className="py-2">
               <TrendCell value={row.trendPct} />
             </td>
@@ -131,6 +140,7 @@ function SlowTable({ rows, days }: { rows: SlowRankingRow[]; days: SalesWindow }
           <th className="py-2 pr-3 text-right font-medium">FBA库存</th>
           <th className="py-2 pr-3 text-right font-medium">清货所需天数</th>
           <th className="py-2 pr-3 font-medium">最后有销量时间</th>
+          <th className="py-2 pr-3 font-medium">数据日期</th>
           <th className="py-2 font-medium">标签</th>
         </tr>
       </thead>
@@ -145,6 +155,7 @@ function SlowTable({ rows, days }: { rows: SlowRankingRow[]; days: SalesWindow }
             <td className="py-2 pr-3 text-right tabular-nums">{formatNumber(row.fbaStock)}</td>
             <td className="py-2 pr-3 text-right tabular-nums">{formatDays(row.clearDays)}</td>
             <td className="py-2 pr-3 text-slate-500">{LAST_SALE_LABELS[row.lastSaleBucket]}</td>
+            <DataDateCell snapshotDate={row.snapshot.snapshotDate} ageDays={row.dataAgeDays} />
             <td className="py-2">
               {row.tags.length === 0 ? (
                 <span className="text-slate-400">—</span>
