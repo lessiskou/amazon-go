@@ -7,13 +7,13 @@
 ## 环境要求
 
 - Windows 10/11
-- Node.js 22（建议与 `.nvmrc`/`engines` 一致）
+- Node.js 22（以 `package.json` 的 `engines` 字段为准）
 - npm（随 Node 22 附带）
 
 ## 快速开始
 
 ```bash
-npm install        # 安装依赖（首次会编译 better-sqlite3 原生模块）
+npm install        # 安装依赖（better-sqlite3 经 npm 包内置 N-API 预编译二进制，npm install 不涉及本地编译，无需 Python/VS 工具链）
 npm run dev        # 开发模式启动
 npm test           # 运行全部测试（vitest）
 npm run build:win  # 构建 Windows 安装包与便携版
@@ -71,4 +71,4 @@ npm run build:win  # 构建 Windows 安装包与便携版
 - `npm test`：22 个测试文件 / 92 个测试全部通过（覆盖计算、排行、Excel、备份、更新、IPC 与页面）。
 - `npm run build:win`：构建退出码 0，`dist/` 内两个 exe 与 `SHA256SUMS.txt` 生成，校验和内容与实际文件一致。
 - `npm run check:version`：tag 匹配 → 退出 0；不匹配/缺失 `GITHUB_REF_NAME` → 退出非 0。
-- 打包产物启动冒烟测试：见 `task-18-report.md`（便携版 exe 启动、进程存活后正常结束）。
+- 打包产物启动冒烟测试：已在 Windows 上完成冒烟验证——应用可启动、数据库与启动备份正常创建。
