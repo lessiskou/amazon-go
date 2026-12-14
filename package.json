@@ -13,7 +13,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "test": "vitest run",
-    "build:win": "electron-vite build && electron-builder --win && node scripts/checksums.mjs",
+    "build:win": "electron-vite build && electron-builder --win --publish never && node scripts/checksums.mjs",
     "check:version": "node scripts/check-version.mjs",
     "checksums": "node scripts/checksums.mjs"
   },
