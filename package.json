@@ -13,7 +13,6 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "test": "vitest run",
-    "pretest": "npm rebuild better-sqlite3",
     "build:win": "electron-vite build && electron-builder --win && node scripts/checksums.mjs",
     "check:version": "node scripts/check-version.mjs",
     "checksums": "node scripts/checksums.mjs"
