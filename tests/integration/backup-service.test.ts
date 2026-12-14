@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { openDatabase, runMigrations } from '../../src/main/db/connection';
 import { createSkuRepository } from '../../src/main/db/repositories/skus';
 import { createSnapshotRepository } from '../../src/main/db/repositories/snapshots';
 import { createSettingsRepository } from '../../src/main/db/repositories/settings';
 import { createPendingStore } from '../../src/main/services/pendingImports';
-import { collectBackupData, createBackupService, replaceAllData, rotateBackups } from '../../src/main/services/backup';
+import { collectBackupData, createBackupPackage, createBackupService, replaceAllData, rotateBackups } from '../../src/main/services/backup';
 import type { BackupData } from '../../src/main/services/backup';
 
 it('restores all rows atomically and rotates backups', async () => {
@@ -119,5 +119,50 @@ it('auto-backs up once per day with rotation and commits an import after a pre-i
   const kept = fs.readdirSync(dir).filter((name) => name.startsWith('amazon-inventory-backup-')).sort();
   expect(kept).toHaveLength(3);
   expect(fs.existsSync(firstBackup!)).toBe(false);
+  db.close();
+});
+
+it('keeps the restore result stable when post-restore rotation fails', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amz-backup-rot-'));
+  const db = openDatabase(':memory:');
+  runMigrations(db);
+  const skus = createSkuRepository(db);
+  const snapshots = createSnapshotRepository(db);
+  const settings = createSettingsRepository(db);
+  const original = skus.create({ code: 'A', name: '产品 A', status: 'active', note: '' });
+  snapshots.upsertMany([{ skuId: original.id, snapshotDate: '2026-12-01', sales7d: 70, sales30d: 300, sales90d: 900, fbaStock: 100 }]);
+  // Retention 3 is part of the restored data, so rotation runs with it after
+  // the restore regardless of when commitImport reads the setting.
+  settings.update({ autoBackupRetention: 3 });
+  const backup = collectBackupData(db);
+  skus.update(original.id, { code: 'CHANGED', name: '', status: 'active', note: '' });
+
+  const exportPath = path.join(dir, 'export.zip');
+  fs.writeFileSync(
+    exportPath,
+    createBackupPackage(backup, { appVersion: '1.0.0', schemaVersion: 1, exportedAt: 'x', counts: {} }),
+  );
+  const service = createBackupService({
+    db, settingsRepo: settings, backupDir: dir, appVersion: '1.0.0', pending: createPendingStore(),
+    dialogs: { showSaveDialog: async () => null, showOpenDialog: async () => exportPath },
+    now: () => new Date(2026, 11, 2, 12, 0, 1),
+  });
+  // Four expired auto backups with retention 3: rotation must try to delete.
+  for (let i = 1; i <= 4; i++) {
+    fs.writeFileSync(path.join(dir, `amazon-inventory-backup-2026110${i}-120000.zip`), 'x');
+  }
+
+  // A failing unlink makes rotation throw (works on every platform, unlike
+  // real file locks); restoreMocks:true in vitest.config undoes both spies.
+  const unlinkSpy = vi.spyOn(fs, 'unlinkSync').mockImplementation(() => {
+    throw new Error('模拟轮转失败');
+  });
+  const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const preview = await service.previewImport();
+  expect(await service.commitImport(preview!.token)).toEqual({ skus: 1, snapshots: 1, shipments: 0 });
+  expect(unlinkSpy).toHaveBeenCalled();
+  expect(consoleSpy).toHaveBeenCalled();
+  expect(skus.list()[0].code).toBe('A');
+  expect(snapshots.listAll()).toHaveLength(1);
   db.close();
 });

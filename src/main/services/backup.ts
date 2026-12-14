@@ -590,10 +590,20 @@ export function createBackupService(deps: BackupServiceDeps): BackupService {
       const payload = deps.pending.take(token);
       if (!payload) throw new Error('导入预览已失效，请重新选择备份文件并预览');
       const at = now();
+      // Retention is read before the restore so a settings failure surfaces
+      // before any data is replaced; using pre-restore settings for this
+      // one-time housekeeping is an accepted difference.
+      const retention = deps.settingsRepo.get().autoBackupRetention;
       // Safety net: capture the current data before anything is replaced.
       writeBackup(path.join(deps.backupDir, backupFileName(at)), at);
       replaceAllData(deps.db, payload.data);
-      rotateBackups(deps.backupDir, deps.settingsRepo.get().autoBackupRetention);
+      try {
+        rotateBackups(deps.backupDir, retention);
+      } catch (error) {
+        // Rotation is housekeeping; it must never turn a successful restore
+        // into a reported import failure.
+        console.error('恢复备份后轮转自动备份失败', error);
+      }
       return {
         skus: payload.data.skus.length,
         snapshots: payload.data.sku_snapshots.length,
