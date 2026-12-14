@@ -168,6 +168,7 @@ export default function DashboardPage() {
   if (data === null) return null;
 
   const { cards, warnings, salesTop, slowTop, staleSkus } = data;
+  const { warningWindowDays, salesRankingWindowDays, slowRankingWindowDays } = data;
 
   return (
     <div className="space-y-6">
@@ -225,7 +226,7 @@ export default function DashboardPage() {
 
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold">库存预警（按近 7 天日均，含在途）</h2>
+          <h2 className="text-sm font-semibold">库存预警（按近 {warningWindowDays} 天日均，含在途）</h2>
           <a href="#/skus" className="text-xs text-slate-500 hover:text-slate-700">
             查看全部 →
           </a>
@@ -238,7 +239,7 @@ export default function DashboardPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-lg border border-slate-200 bg-white">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h2 className="text-sm font-semibold">销量排行 Top 5（近7天）</h2>
+            <h2 className="text-sm font-semibold">销量排行 Top 5（近{salesRankingWindowDays}天）</h2>
             <a href="#/rankings" className="text-xs text-slate-500 hover:text-slate-700">
               查看全部 →
             </a>
@@ -249,7 +250,7 @@ export default function DashboardPage() {
         </section>
         <section className="rounded-lg border border-slate-200 bg-white">
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-            <h2 className="text-sm font-semibold">滞销排行 Top 5（近30天）</h2>
+            <h2 className="text-sm font-semibold">滞销排行 Top 5（近{slowRankingWindowDays}天）</h2>
             <a href="#/rankings" className="text-xs text-slate-500 hover:text-slate-700">
               查看全部 →
             </a>

@@ -21,6 +21,10 @@ export interface DashboardData {
     staleCount: number;
     activeSkuCount: number;
   };
+  /** Window sizes from settings so headings can name the real scope. */
+  warningWindowDays: number;
+  salesRankingWindowDays: number;
+  slowRankingWindowDays: number;
   warnings: WarningRow[];
   salesTop: SalesRankingRow[];
   slowTop: SlowRankingRow[];
@@ -78,6 +82,9 @@ export function buildDashboardData(
       staleCount,
       activeSkuCount,
     },
+    warningWindowDays: settings.warningWindowDays,
+    salesRankingWindowDays: settings.salesRankingWindowDays,
+    slowRankingWindowDays: settings.slowRankingWindowDays,
     warnings: warningGroups.main.slice(0, 10),
     salesTop: salesGroups.main.slice(0, 5),
     slowTop: slowGroups.main.slice(0, 5),
