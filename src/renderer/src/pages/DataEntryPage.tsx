@@ -55,8 +55,9 @@ function EmptyState({ message }: { message: string }) {
 /**
  * Manual data-entry grid for one date: per-SKU sales/stock inputs with
  * partial-row blocking, Excel template download/import, and status/search
- * filters. Hidden rows keep their drafts; saving covers the visible rows in
- * display order, which is also the numbering used in row error messages.
+ * filters. Hidden rows keep their drafts; 保存全部 saves every row with
+ * filled drafts in full-grid order, which is also the numbering used in row
+ * error messages regardless of the active filters.
  */
 export default function DataEntryPage({ initialDate }: { initialDate?: string }) {
   const [date, setDate] = useState(initialDate ?? todayISO());
@@ -119,8 +120,8 @@ export default function DataEntryPage({ initialDate }: { initialDate?: string })
     return () => window.removeEventListener('beforeunload', handler);
   }, [hasUnsavedChanges]);
 
-  // Row numbers in saveErrors follow the visible row order, so a changed
-  // filter would leave them pointing at the wrong rows.
+  // Row numbers in saveErrors follow the full grid order, so they stay
+  // correct no matter which rows the filters hide.
   function clearSaveErrors(): void {
     if (saveErrors.length > 0) setSaveErrors([]);
   }
@@ -173,9 +174,12 @@ export default function DataEntryPage({ initialDate }: { initialDate?: string })
     // While a reload is in flight the grid shows the previous baseline, so
     // saving would stamp those drafts under the new date.
     if (saving || loading) return;
+    if (data === null) return;
     const errors: string[] = [];
     const batch: SnapshotInput[] = [];
-    visibleRows.forEach((row, index) => {
+    // Save from ALL rows with filled drafts, in full-grid order — filters
+    // must not leave hidden drafts unsaved.
+    data.forEach((row, index) => {
       const rowNo = index + 1;
       const values = parseDraft(drafts.get(row.sku.id) ?? EMPTY_DRAFT);
       const filled = FIELDS.some(({ key }) => values[key] !== null);
