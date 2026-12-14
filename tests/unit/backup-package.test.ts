@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { createBackupPackage, parseBackupPackage } from '../../src/main/services/backup';
 
 const empty = {
@@ -37,4 +37,60 @@ it('rejects packages with missing tables or invalid row values', () => {
     meta,
   );
   expect(() => parseBackupPackage(negative)).toThrow(/非负/);
+});
+
+it('accepts valid date columns including a null received_date', () => {
+  const meta = { appVersion: '1.0.0', schemaVersion: 1, exportedAt: 'x', counts: {} };
+  const valid = createBackupPackage(
+    {
+      ...empty,
+      sku_snapshots: [{ id: 1, sku_id: 1, snapshot_date: '2026-12-01', sales_7d: 0, sales_30d: null, sales_90d: null, fba_stock: 0, created_at: 'x', updated_at: 'x' }],
+      shipments: [{ id: 1, shipment_no: 'SHP-1', ship_date: '2026-12-01', status: 'received', received_date: null, note: '', created_at: 'x', updated_at: 'x' }],
+      settings: [{ key: 'urgentDays', value: '15' }],
+    } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(valid)).not.toThrow();
+});
+
+it('rejects garbage dates in the date columns', () => {
+  const meta = { appVersion: '1.0.0', schemaVersion: 1, exportedAt: 'x', counts: {} };
+  const snapshotRow = (snapshotDate: string) =>
+    ({ id: 1, sku_id: 1, snapshot_date: snapshotDate, sales_7d: 0, sales_30d: null, sales_90d: null, fba_stock: 0, created_at: 'x', updated_at: 'x' });
+  const shipmentRow = (shipDate: string, receivedDate: string | null) =>
+    ({ id: 1, shipment_no: 'SHP-1', ship_date: shipDate, status: 'received', received_date: receivedDate, note: '', created_at: 'x', updated_at: 'x' });
+  const badSnapshot = createBackupPackage(
+    { ...empty, sku_snapshots: [snapshotRow('2026-13-45')] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(badSnapshot)).toThrow(/snapshot_date/);
+  const badShip = createBackupPackage(
+    { ...empty, shipments: [shipmentRow('2026/12/01', null)] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(badShip)).toThrow(/ship_date/);
+  const badReceived = createBackupPackage(
+    { ...empty, shipments: [shipmentRow('2026-12-01', '2026-02-30')] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(badReceived)).toThrow(/received_date/);
+});
+
+it('rejects invalid values for known settings keys but keeps unknown keys', () => {
+  const meta = { appVersion: '1.0.0', schemaVersion: 1, exportedAt: 'x', counts: {} };
+  const nonJson = createBackupPackage(
+    { ...empty, settings: [{ key: 'urgentDays', value: '{oops' }] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(nonJson)).toThrow(/JSON/);
+  const outOfRange = createBackupPackage(
+    { ...empty, settings: [{ key: 'urgentDays', value: '0' }] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(outOfRange)).toThrow(/设置数据无效/);
+  const unknownKey = createBackupPackage(
+    { ...empty, settings: [{ key: 'customExtension', value: '{not-json' }] } as unknown as typeof empty,
+    meta,
+  );
+  expect(() => parseBackupPackage(unknownKey)).not.toThrow();
 });

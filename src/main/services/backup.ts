@@ -3,6 +3,9 @@ import path from 'node:path';
 import type BetterSqlite3 from 'better-sqlite3';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { SettingsRepository } from '../db/repositories/settings';
+import { isValidISODate } from '../../shared/dates';
+import { DEFAULT_SETTINGS, validateSettings } from '../../shared/settings';
+import type { Settings } from '../../shared/types';
 import type { PendingStore } from './pendingImports';
 
 /** Raw snake_case row of the `skus` table, exactly as stored in SQLite. */
@@ -168,6 +171,8 @@ const BACKUP_TABLE_KEYS = [
 type FieldKind =
   | 'string'
   | 'stringOrNull'
+  | 'isoDate'
+  | 'isoDateOrNull'
   | 'positiveInt'
   | 'nonNegativeInt'
   | 'nonNegativeIntOrNull';
@@ -175,6 +180,8 @@ type FieldKind =
 const KIND_LABELS: Record<FieldKind, string> = {
   string: '字符串',
   stringOrNull: '字符串或 null',
+  isoDate: '有效的日期（YYYY-MM-DD）',
+  isoDateOrNull: '有效的日期（YYYY-MM-DD）或 null',
   positiveInt: '正整数',
   nonNegativeInt: '非负整数',
   nonNegativeIntOrNull: '非负整数或 null',
@@ -194,7 +201,7 @@ const TABLE_SPECS: Record<(typeof BACKUP_TABLE_KEYS)[number], Record<string, Fie
   sku_snapshots: {
     id: 'positiveInt',
     sku_id: 'positiveInt',
-    snapshot_date: 'string',
+    snapshot_date: 'isoDate',
     sales_7d: 'nonNegativeInt',
     sales_30d: 'nonNegativeIntOrNull',
     sales_90d: 'nonNegativeIntOrNull',
@@ -205,9 +212,9 @@ const TABLE_SPECS: Record<(typeof BACKUP_TABLE_KEYS)[number], Record<string, Fie
   shipments: {
     id: 'positiveInt',
     shipment_no: 'string',
-    ship_date: 'string',
+    ship_date: 'isoDate',
     status: 'string',
-    received_date: 'stringOrNull',
+    received_date: 'isoDateOrNull',
     note: 'string',
     created_at: 'string',
     updated_at: 'string',
@@ -228,6 +235,10 @@ function isValidValue(value: unknown, kind: FieldKind): boolean {
       return typeof value === 'string';
     case 'stringOrNull':
       return value === null || typeof value === 'string';
+    case 'isoDate':
+      return typeof value === 'string' && isValidISODate(value);
+    case 'isoDateOrNull':
+      return value === null || (typeof value === 'string' && isValidISODate(value));
     case 'positiveInt':
       return typeof value === 'number' && Number.isInteger(value) && value > 0;
     case 'nonNegativeInt':
@@ -260,6 +271,33 @@ function validateTableRows(table: string, rows: unknown[]): void {
   }
 }
 
+/** Known Settings keys; corrupt values for these reject the backup package. */
+const SETTINGS_KEYS: ReadonlySet<string> = new Set(Object.keys(DEFAULT_SETTINGS));
+
+/**
+ * Reject settings rows whose value is not parseable JSON or whose overlay
+ * over the defaults fails validateSettings. Unknown keys are preserved
+ * as-is (forward compatibility), mirroring the settings repository.
+ */
+function validateSettingsRows(rows: unknown[]): void {
+  const overlay: Record<string, unknown> = {};
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] as BackupSettingRow;
+    if (!SETTINGS_KEYS.has(row.key)) continue;
+    try {
+      overlay[row.key] = JSON.parse(row.value);
+    } catch {
+      throw new Error(`备份文件的 settings 表第 ${index + 1} 行的 value 不是有效的 JSON`);
+    }
+  }
+  try {
+    validateSettings(overlay as Partial<Settings>);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`备份文件的设置数据无效：${detail}`);
+  }
+}
+
 /**
  * Zip the six-table dump and its metadata into a backup package with
  * `manifest.json` and `data.json` entries.
@@ -274,7 +312,9 @@ export function createBackupPackage(data: BackupData, meta: BackupMeta): Uint8Ar
 /**
  * Unzip and fully validate a backup package: schema version 1, all six table
  * arrays, a `schema_version = 1` row in `schema_meta`, required columns and
- * non-negative numeric ranges. Throws Chinese errors on any violation.
+ * non-negative numeric ranges, real calendar dates in the date columns, and
+ * valid settings values for known keys. Throws Chinese errors on any
+ * violation, before anything is written to the database.
  */
 export function parseBackupPackage(bytes: Uint8Array): { data: BackupData; meta: BackupMeta } {
   let files: Record<string, Uint8Array>;
@@ -331,6 +371,7 @@ export function parseBackupPackage(bytes: Uint8Array): { data: BackupData; meta:
   for (const key of BACKUP_TABLE_KEYS) {
     validateTableRows(key, data[key]);
   }
+  validateSettingsRows(data.settings);
   return { data, meta };
 }
 
