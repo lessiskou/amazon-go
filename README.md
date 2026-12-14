@@ -68,7 +68,7 @@ npm run build:win  # 构建 Windows 安装包与便携版
 
 已机器验证的项：
 
-- `npm test`：22 个测试文件 / 92 个测试全部通过（覆盖计算、排行、Excel、备份、更新、IPC 与页面）。
+- `npm test`：22 个测试文件 / 98 个测试全部通过（覆盖计算、排行、Excel、备份、更新、IPC 与页面）。
 - `npm run build:win`：构建退出码 0，`dist/` 内两个 exe 与 `SHA256SUMS.txt` 生成，校验和内容与实际文件一致。
 - `npm run check:version`：tag 匹配 → 退出 0；不匹配/缺失 `GITHUB_REF_NAME` → 退出非 0。
 - 打包产物启动冒烟测试：已在 Windows 上完成冒烟验证——应用可启动、数据库与启动备份正常创建。
